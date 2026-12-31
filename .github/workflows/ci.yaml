@@ -38,7 +38,10 @@ jobs:
         - name: Setup Go
           uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
           with:
-            go-version: "1.25"
+            # Read from go.mod so CI and the module cannot drift apart. go.mod
+            # names a patch release on purpose: "1.27" would accept the older
+            # 1.27.x cached on the runner, which lacks standard library fixes.
+            go-version-file: src/product-catalog/go.mod
             # go.sum lives in the service directory, not the repo root, so the
             # default '**/go.sum' lookup misses and every run warns
             # "Restore cache failed" then rebuilds the module cache from scratch.
@@ -68,16 +71,16 @@ jobs:
         - name: Setup Go
           uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
           with:
-           go-version: "1.25"
+           go-version-file: src/product-catalog/go.mod
            cache-dependency-path: src/product-catalog/go.sum
 
         - name: Run golangci-lint
           uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
           with:
-            # v1.55.2 was built against Go 1.21 and cannot compile a
-            # `go 1.25.0` module - it exits 3 before reporting a single issue.
-            # The linter's own toolchain has to keep pace with the code's.
-            version: v2.12.2
+            # A linter built with an older Go than the module targets exits 3
+            # before reporting a single issue: v2.12.2 (Go 1.26) refuses this
+            # `go 1.27.5` module. Raise the two together.
+            version: v2.16.0
             working-directory: src/product-catalog
 
     docker:
