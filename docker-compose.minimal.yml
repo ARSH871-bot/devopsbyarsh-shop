@@ -508,7 +508,9 @@ services:
         limits:
           memory: 75M
     environment:
-      - FLAGD_OTEL_COLLECTOR_URI=${OTEL_COLLECTOR_HOST}:${OTEL_COLLECTOR_PORT_GRPC}
+      # flagd 0.13 and later need the scheme. Without it they export nothing and
+      # report that only at debug level.
+      - FLAGD_OTEL_COLLECTOR_URI=http://${OTEL_COLLECTOR_HOST}:${OTEL_COLLECTOR_PORT_GRPC}
       - FLAGD_METRICS_EXPORTER=otel
       - OTEL_RESOURCE_ATTRIBUTES
       - OTEL_SERVICE_NAME=flagd

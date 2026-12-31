@@ -856,7 +856,7 @@ spec:
       serviceAccountName: opentelemetry-demo
       containers:
         - name: flagd
-          image: 'ghcr.io/open-feature/flagd:v0.11.1'
+          image: 'ghcr.io/open-feature/flagd:v0.20.0'
           imagePullPolicy: IfNotPresent
           command:
             - /flagd-build
@@ -879,8 +879,10 @@ spec:
               value: cumulative
             - name: FLAGD_METRICS_EXPORTER
               value: otel
+            # flagd 0.13 and later need the scheme. Without it they export
+            # nothing and report that only at debug level.
             - name: FLAGD_OTEL_COLLECTOR_URI
-              value: $(OTEL_COLLECTOR_NAME):4317
+              value: http://$(OTEL_COLLECTOR_NAME):4317
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: service.name=$(OTEL_SERVICE_NAME),service.namespace=opentelemetry-demo,service.version=1.12.0
           resources:
