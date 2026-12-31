@@ -7,7 +7,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	pb "github.com/opentelemetry/opentelemetry-demo/src/product-catalog/genproto/oteldemo"
+	"github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"google.golang.org/grpc/codes"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
@@ -18,8 +22,8 @@ import (
 //
 // knownProductID is deliberately NOT OLJCESPC7Z: GetProduct consults
 // OpenFeature for that one ID only, so avoiding it keeps these tests free of a
-// flagd dependency. Covering the productCatalogFailure path needs an in-memory
-// provider and is left as a follow-up.
+// flag provider. The productCatalogFailure tests below set an in-memory one,
+// and failure_flag_integration_test.go covers the real flagd.
 const (
 	knownProductID   = "66VCHSJNUP"
 	knownProductName = "Starsense Explorer Refractor Telescope"
@@ -227,4 +231,57 @@ func TestWatchIsUnimplemented(t *testing.T) {
 	if code := status.Code(err); code != codes.Unimplemented {
 		t.Errorf("Watch() returned code %v, want Unimplemented", code)
 	}
+}
+
+func TestGetProductFailsWhenFailureFlagIsOn(t *testing.T) {
+	useFlags(t, map[string]memprovider.InMemoryFlag{
+		"productCatalogFailure": {
+			Key:            "productCatalogFailure",
+			State:          memprovider.Enabled,
+			DefaultVariant: "on",
+			Variants:       map[string]any{"on": true, "off": false},
+		},
+	})
+	svc := &productCatalog{}
+
+	_, err := svc.GetProduct(context.Background(), &pb.GetProductRequest{Id: "OLJCESPC7Z"})
+	if code := status.Code(err); code != codes.Internal {
+		t.Errorf("GetProduct() returned code %v, want Internal", code)
+	}
+}
+
+// A flag that cannot be evaluated reads as off, which looks the same as a flag
+// that is off. The log line is the only sign of the difference.
+func TestGetProductLogsFailedFlagEvaluation(t *testing.T) {
+	useFlags(t, nil)
+	logged := logtest.NewLocal(log)
+	svc := &productCatalog{}
+
+	product, err := svc.GetProduct(context.Background(), &pb.GetProductRequest{Id: "OLJCESPC7Z"})
+	if err != nil {
+		t.Fatalf("GetProduct() returned error: %v", err)
+	}
+	if product.Id != "OLJCESPC7Z" {
+		t.Errorf("GetProduct() returned product %q, want OLJCESPC7Z", product.Id)
+	}
+
+	entry := logged.LastEntry()
+	if entry == nil {
+		t.Fatal("GetProduct() logged nothing, want a warning about the flag")
+	}
+	if entry.Level != logrus.WarnLevel || !strings.Contains(entry.Message, "productCatalogFailure") {
+		t.Errorf("GetProduct() logged %v %q, want a warning naming productCatalogFailure", entry.Level, entry.Message)
+	}
+}
+
+func useFlags(t *testing.T, flags map[string]memprovider.InMemoryFlag) {
+	t.Helper()
+	if err := openfeature.SetProviderAndWait(memprovider.NewInMemoryProvider(flags)); err != nil {
+		t.Fatalf("setting the flag provider: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := openfeature.SetProviderAndWait(openfeature.NoopProvider{}); err != nil {
+			t.Errorf("resetting the flag provider: %v", err)
+		}
+	})
 }
