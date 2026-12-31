@@ -1,6 +1,6 @@
 module github.com/opentelemetry/opentelemetry-demo/src/product-catalog
 
-go 1.25.5
+go 1.27.5
 
 require (
 	github.com/open-feature/go-sdk v1.17.2
