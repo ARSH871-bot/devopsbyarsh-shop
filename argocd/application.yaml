@@ -30,8 +30,7 @@ spec:
     targetRevision: main
     # The k3s overlay, which is what serves devopsbyarsh.shop. Argo detects the
     # kustomization.yaml and renders it; no directory.recurse or exclude is
-    # needed, because the base lists its resources explicitly and therefore
-    # never picks up complete-deploy.yaml.
+    # needed, because the base lists its resources explicitly.
     #
     # Point this at overlays/eks to deploy the AWS-native path
     # instead. Nothing else in this Application changes.

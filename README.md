@@ -129,8 +129,8 @@ Also: Docker build cache mounts attached to a bare `mkdir` instead of to
 tree; a `20Mi` memory limit on `product-catalog` with no `GOMEMLIMIT`, which
 risks OOMKills for a Go binary carrying the OTel SDK; and
 `complete-deploy.yaml`, a second copy of the per-service manifests, so a tool
-that reads the whole directory sees those resources twice. The file is still in
-the repository, outside the kustomize base, and has since drifted.
+that read the whole directory saw those resources twice. It had drifted from the
+manifests in use and has been removed.
 
 ## Why k3s and not EKS
 
