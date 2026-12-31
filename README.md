@@ -215,6 +215,7 @@ are built and signed during pull requests.
 
 ```bash
 docker compose up --force-recreate --remove-orphans --detach   # full stack
+python3 test/place_order.py        # place a test order, once the stack is ready
 
 kubectl kustomize overlays/k3s     # render the k3s deployment
 kubectl kustomize overlays/eks     # render the AWS path
