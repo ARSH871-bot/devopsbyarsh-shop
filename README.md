@@ -1,8 +1,12 @@
 <!-- markdownlint-disable-next-line -->
 # devopsbyarsh.shop
 
-**A production-shaped delivery platform built around the OpenTelemetry Astronomy
-Shop.** Live at **[devopsbyarsh.shop](https://devopsbyarsh.shop)**.
+**A delivery and hosting layer built around the OpenTelemetry Astronomy Shop.**
+
+**The site runs on demand and is not always live.** It is meant to be brought up
+only for demonstrations, so `devopsbyarsh.shop` will usually not load. The
+server, DNS, k3s, cert-manager and Argo CD are set up by hand; this repository
+does not yet automate that.
 
 [![product-catalog-ci](https://github.com/ARSH871-bot/devopsbyarsh-shop/actions/workflows/ci.yaml/badge.svg)](https://github.com/ARSH871-bot/devopsbyarsh-shop/actions/workflows/ci.yaml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg?color=red)](./LICENSE)
@@ -11,39 +15,48 @@ Shop.** Live at **[devopsbyarsh.shop](https://devopsbyarsh.shop)**.
 
 The application is **not mine**. It is a fork of
 [open-telemetry/opentelemetry-demo](https://github.com/open-telemetry/opentelemetry-demo)
-— a 14-service polyglot microservice system (Go, Rust, C#, Java, Kotlin, Python,
-C++, PHP, Ruby, Node, TypeScript) — routed here via
+— a polyglot microservice system of 16 application services, with code in 11
+languages (Go, Rust, C#, Java, Kotlin, Python, C++, PHP, Ruby, Node,
+TypeScript) — routed here via
 [Abhishek Veeramalla's DevOps course](https://github.com/iam-veeramalla), whose
 commits remain in `git log` under his name. Credit to both; they wrote the
-services and the original single-service pipeline.
+services, the original single-service pipeline and the per-service Kubernetes
+manifests.
 
-**What is mine is everything around it:** the CI/CD, the Kubernetes deployment,
-the observability stack, the GitOps layer, and the bugs found and fixed along
-the way. That work is listed below, and every item is traceable to a commit.
+**What is mine is the delivery and hosting work added on top:** the rewritten CI
+pipeline, monitoring on Kubernetes, the Kustomize overlays, HTTPS ingress, the
+Argo CD definitions, and the bugs found and fixed along the way. That work is
+listed below. Apart from the GitHub branch settings, every item is traceable to
+a commit.
 
 ## What this repository adds
 
-| Area | Upstream / course | Here |
+| Area | Course version | Here |
 |---|---|---|
-| CI | one service, lint non-blocking, no tests | lint-gated, 10 unit tests, multi-arch |
+| CI | one service, lint non-blocking, no tests | same service: lint-gated, 10 unit tests, multi-arch |
 | Images | `linux/amd64` | `linux/amd64` + `linux/arm64`, cross-compiled |
-| Image tags | `github.run_id` | commit SHA — idempotent and traceable |
-| Toolchain | Go 1.22 (EOL), golangci-lint v1.55 | Go 1.25, golangci-lint v2.12 |
-| Vulnerabilities | unscanned | Trivy gate on fixable HIGH/CRITICAL — **0** |
-| Provenance | none | SBOM + build provenance attached |
+| Image tags | `github.run_id` | head commit SHA of the pull request |
+| Toolchain | Go 1.22 (EOL), golangci-lint v1.55 | Go 1.25 (now also EOL), golangci-lint v2.12 |
+| Vulnerabilities | unscanned | Trivy gate on fixable HIGH/CRITICAL at build time only; the image in the manifests has newer findings |
+| Provenance | build action default, no SBOM | SBOM + build provenance attached |
 | Signing | none | cosign keyless, verified in CI |
-| Actions | mutable tags (`@v4`) | 13/13 pinned to SHAs, Renovate-maintained |
-| Token scope | `contents: write` for all jobs | least privilege per job |
-| Kubernetes | 19 app Deployments | + collector, Jaeger, Prometheus, Grafana |
-| Health | none | gRPC readiness + liveness probes |
+| Actions | mutable tags (`@v4`) | all 12 uses pinned to SHAs; no automated updates yet |
+| Token scope | no `permissions` block | read-only, plus `id-token: write` for the image job |
+| Kubernetes | 19 Deployments | + collector, Jaeger, Prometheus, Grafana |
+| Health | no probes | probes on `product-catalog` and the four monitoring components only |
 | Layout | flat manifests + a duplicate bundle | kustomize base with `k3s` / `eks` overlays |
-| CD | none | Argo CD `AppProject` + `Application` |
-| Ingress | `host: example.com`, HTTP | real domain, HTTPS, redirect |
-| Repo | no protection, no templates | protected `main`, `CODEOWNERS`, PR template |
+| CD | none | Argo CD `AppProject` + `Application`; new images are not deployed yet |
+| Ingress | `host: example.com`, HTTP | real domain, HTTPS and redirect in the manifests |
+| Repo | no templates or `CODEOWNERS` | `main` requires three checks but no review, and admins can bypass; `CODEOWNERS`, PR template |
+
+Only `product-catalog` is built here. Every other service in Kubernetes runs a
+prebuilt upstream `1.12.0` or third-party image, not the code in `src/`.
 
 ## Bugs found and fixed
 
-The interesting part. Each was live in the upstream or course version.
+The interesting part. Most were inherited from the upstream or course version;
+the secret-name and signing problems surfaced in this repository's own pipeline
+work.
 
 **The pipeline was green and shipped a pod that could not serve traffic.**
 The manifests were Helm-rendered from chart `1.12.0`, when the service read
@@ -53,15 +66,16 @@ it to `PRODUCT_CATALOG_PORT` and the manifests were never re-rendered, so they
 set a variable nothing reads. `mustMapEnv` would have exited loudly on startup —
 except the Dockerfile's `ENV PRODUCT_CATALOG_PORT=8088` satisfied the lookup, so
 the container booted on `8088` while the Service targeted `8080`. A crash became
-a silent blackhole: `Running`, `1/1 Ready`, zero restarts, every request timing
-out.
+a silent blackhole: `Running`, `1/1 Ready`, zero restarts, every request
+failing.
 
 **CI force-pushed GitHub's internal merge ref onto `main`, three times.**
 `git push origin HEAD:main -f` on a `pull_request` event pushes
 `refs/pull/N/merge`, not the branch. It landed unreviewed PR content on `main`
 and would silently discard anything committed since the PR opened. The evidence
-is still in the history as `Merge <sha> into <sha>` commits. Now pushes to the
-PR branch, and `main` is protected against force-pushes.
+is still in the history as `Merge <sha> into <sha>` commits. The job that pushed
+has since been removed, so CI no longer writes to the repository, and `main` is
+protected against force-pushes.
 
 **Kubernetes had no telemetry backend at all.** Every service pointed at
 `opentelemetry-demo-otelcol:4317`; no Service by that name existed anywhere in
@@ -73,14 +87,15 @@ first Trivy run failed with 25 findings, 23 HIGH and 2 CRITICAL. The alpine
 base was clean; all of them were Go dependencies. The patched releases required
 Go ≥ 1.25, and the project was pinned to Go 1.22 — itself past end of support
 and no longer receiving fixes. The individual CVEs were symptoms; the toolchain
-pin was the cause. Upgrading it cleared the chain: **25 → 3 → 1 → 0**.
+pin was the cause. Upgrading it cleared the chain at the time:
+**25 → 3 → 1 → 0**.
 
 The upgrade then surfaced three things the older toolchain had hidden. Go 1.24
 tightened `vet`'s printf analysis and rejected a `status.Errorf` call 1.22 had
 accepted. `golangci-lint` v1.55.2 could not compile a `go 1.25.0` module at
-all — it exited 3 before inspecting anything, meaning a linter that reported
-green while checking nothing. And gRPC 1.83 added `List` to the `HealthServer`
-interface, so the CVE fix did not compile until it was implemented.
+all — it exited 3 before inspecting anything, so the lint job failed without
+checking a line. And gRPC 1.83 added `List` to the `HealthServer` interface, so
+the CVE fix did not compile until it was implemented.
 
 **cosign signed successfully and produced nothing retrievable.** cosign v3
 defaults to publishing signatures through the OCI 1.1 referrers API. Docker Hub
@@ -95,72 +110,85 @@ workflow referenced `DOCKER_USERNAME`; the configured secret was
 anything pointing at the cause.
 
 **`go test ./...` passed against zero test files.** The unit-test stage was
-decorative. Now 9 tests covering every gRPC handler and the catalog loader —
+decorative. Now 10 tests covering every gRPC handler and the catalog loader —
 including a duplicate-ID check, because `GetProduct` breaks on first match, so a
 duplicate would make one product permanently unreachable.
 
 **Shell scripts were checked out with CRLF.** `.gitattributes` pinned `eol=lf`
 for `gradlew` alone, so `docker-gen-proto.sh`, `ide-gen-proto.sh` and `run.bash`
-got `#!/bin/sh\r` on Windows — `bad interpreter: ^M` in any Linux shell or
-container.
+got Windows line endings. The first two then start `#!/bin/sh\r` —
+`bad interpreter: ^M` in any Linux shell or container.
 
 Also: Docker build cache mounts attached to a bare `mkdir` instead of to
 `go mod download` and `go build`, so every build recompiled the full dependency
-tree; a `20Mi` memory limit with no `GOMEMLIMIT`, which OOMKills a Go binary
-carrying the OTel SDK; and `complete-deploy.yaml`, a byte-for-byte duplicate of
-the per-service manifests that makes Argo CD refuse to sync.
+tree; a `20Mi` memory limit on `product-catalog` with no `GOMEMLIMIT`, which
+risks OOMKills for a Go binary carrying the OTel SDK; and
+`complete-deploy.yaml`, a second copy of the per-service manifests that makes
+Argo CD refuse to sync if both are applied. The file is still in the repository,
+outside the kustomize base, and has since drifted.
 
 ## Why k3s and not EKS
 
-EKS was built first and is kept in `overlays/eks`, but it does not run the site.
-The control plane alone bills **USD $0.10/hour flat — roughly $120 NZD/month —
-whether or not a single pod is scheduled**, before ~$50 for a node and ~$30 for
-an ALB. That is ~$200 NZD/month for a portfolio demo.
+The course targeted AWS, and that path is kept in `overlays/eks`. It is not the
+chosen host. The control plane alone bills **USD $0.10/hour flat — roughly $120
+NZD/month if left running — whether or not a single pod is scheduled**, before
+about $50 for a node and $30 for an ALB: an estimated $200 NZD/month for a
+portfolio demo.
 
-The live deployment runs k3s on an Oracle Cloud Always Free ARM instance
-(4 cores / 24 GB, permanently $0). Both paths are in the repository:
+The intended target is a single k3s server, created for a demonstration and
+removed afterwards. No server is kept permanently. The `k3s` overlay is sized for
+a 4 GB ARM node; the repository holds no test result from a running one. Both
+paths are in the repository:
 
-```
+```text
 kubernetes/          platform-neutral kustomize base
-overlays/k3s/        Traefik ingress, cert-manager + Let's Encrypt   <- live
+overlays/k3s/        Traefik ingress, cert-manager + Let's Encrypt   <- Argo CD target
 overlays/eks/        ALB ingress, ACM certificate discovery
 ```
 
-This is also why images are built for `arm64`: Ampere A1 is ARM, and an
+`product-catalog` is also built for `arm64` so that it runs on ARM servers: an
 amd64-only image fails there with `exec format error` after a pull that appears
 to succeed.
 
 ## Pipeline
 
-```
+```text
 PR to main
   ├─ build         go build + go test -v ./...
-  ├─ code-quality  golangci-lint                      (gates the image)
-  ├─ docker        buildx -> amd64 + arm64 -> Docker Hub
-  │                  ├─ SBOM + provenance attached
-  │                  ├─ Trivy: fail on fixable HIGH/CRITICAL
-  │                  ├─ cosign sign   (keyless, by digest)
-  │                  └─ cosign verify (asserts repo + workflow identity)
-  └─ updatek8s     write the tag into the manifest, commit to the PR branch
-                            |
-                     merge to main
-                            |
-                   Argo CD syncs overlays/k3s
+  ├─ code-quality  golangci-lint
+  └─ docker        (runs only if both pass)
+       ├─ buildx -> amd64 + arm64 -> push to Docker Hub, with SBOM + provenance
+       ├─ Trivy: fail on fixable HIGH/CRITICAL
+       ├─ cosign sign   (keyless, by digest)
+       └─ cosign verify (asserts repo + workflow identity)
+
+merge to main      no workflow runs
+
+Argo CD            once installed, applies overlays/k3s and the image tag from main
 ```
 
-Images are tagged with the **commit SHA**, never `latest`. `run_id` was tried
-first and rejected: it changes on every run, including a re-run of unchanged
-code, so the manifest was rewritten and committed each time. A content-derived
-tag makes the step idempotent, and `git show <tag>` resolves the exact source
-of whatever is running in the cluster.
+**Automatic deployment of new images is not working yet.** The Image Updater
+annotations in `argocd/application.yaml` use the `digest` strategy, which needs a
+named tag to follow. None is given, and CI publishes a new tag for every commit.
+Until that is fixed, the tag in `kubernetes/productcatalog/deploy.yaml` has to be
+changed by hand.
+
+Images are tagged with the **commit SHA** of the pull request head, never
+`latest`. `run_id` was used first and rejected: it changes on every run,
+including a re-run of unchanged code. Pull requests are squashed or rebased on
+merge, so the tagged commit is not on `main`. GitHub still holds it:
+`git fetch origin <tag>` makes `git show <tag>` work.
 
 Signing runs after scanning and signs the **digest**, not the tag — a tag can
-be repointed at different content, a digest cannot.
+be repointed at different content, a digest cannot. The image is pushed before
+it is scanned, so a failed run can still leave an unsigned image in the registry.
 
 ## Verifying a published image
 
-Every image carries a cosign signature proving which repository and workflow
-built it:
+An image that has passed the whole pipeline since signing was added carries a
+cosign signature showing that a workflow in this repository built it. Earlier
+tags and images from failed runs have none. To check one, use a signed tag such
+as the one in `kubernetes/productcatalog/deploy.yaml`:
 
 ```bash
 cosign verify docker.io/arsh885/product-catalog:<commit-sha> \
@@ -170,21 +198,27 @@ cosign verify docker.io/arsh885/product-catalog:<commit-sha> \
 
 Keyless, so there is no public key to distribute or private key to rotate — the
 signing identity is the workflow itself, recorded in the Sigstore transparency
-log.
+log. A valid signature does not mean the change was reviewed or merged: images
+are built and signed during pull requests.
 
 ## Running it
 
 ```bash
 docker compose up --force-recreate --remove-orphans --detach   # full stack
-make start-minimal                                             # without Kafka/Postgres
 
-kubectl kustomize overlays/k3s     # render the live deployment
+kubectl kustomize overlays/k3s     # render the k3s deployment
 kubectl kustomize overlays/eks     # render the AWS path
 ```
+
+Compose runs the upstream `2.1.3` service images, not the code in `src/`; only
+OpenSearch is built locally. The minimal stack (`make start-minimal`) does not
+work at present: `docker-compose.minimal.yml` uses a `JAEGER_PORT` variable that
+`.env` no longer defines.
 
 ---
 
 Everything below is the upstream OpenTelemetry Demo documentation, retained as-is.
+Its badges, links and project leadership refer to the upstream project.
 
 <!-- markdownlint-disable-next-line -->
 # <img src="https://opentelemetry.io/img/logos/opentelemetry-logo-nav.png" alt="OTel logo" width="45"> OpenTelemetry Demo
