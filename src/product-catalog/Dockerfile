@@ -32,6 +32,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM alpine AS release
 
+# Alpine publishes package fixes before it rebuilds the base image, so the
+# newest tag can still carry packages with known, already fixed issues.
+RUN apk upgrade --no-cache
+
 WORKDIR /usr/src/app/
 
 COPY ./products/ ./products/
