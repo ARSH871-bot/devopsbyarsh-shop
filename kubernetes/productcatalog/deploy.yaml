@@ -59,6 +59,11 @@ spec:
               value: 'opentelemetry-demo-flagd'
             - name: FLAGD_PORT
               value: "8013"
+            # If flagd is not up yet when this service starts, the flag library
+            # keeps its cache but stops listening for changes, so the first value
+            # sticks until a restart. Nothing here orders the two pods.
+            - name: FLAGD_CACHE
+              value: "disabled"
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: http://$(OTEL_COLLECTOR_NAME):4317
             - name: OTEL_RESOURCE_ATTRIBUTES

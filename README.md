@@ -33,7 +33,7 @@ a commit.
 
 | Area | Course version | Here |
 |---|---|---|
-| CI | one service, lint non-blocking, no tests | same service: lint-gated, 10 unit tests, multi-arch |
+| CI | one service, lint non-blocking, no tests | same service: lint-gated, 12 unit tests, a feature flag check against flagd, multi-arch |
 | Images | `linux/amd64` | `linux/amd64` + `linux/arm64`, cross-compiled |
 | Image tags | `github.run_id` | head commit SHA of the pull request |
 | Toolchain | Go 1.22 (EOL), golangci-lint v1.55 | Go 1.27, golangci-lint v2.16 |
@@ -115,9 +115,9 @@ workflow referenced `DOCKER_USERNAME`; the configured secret was
 anything pointing at the cause.
 
 **`go test ./...` passed against zero test files.** The unit-test stage was
-decorative. Now 10 tests covering every gRPC handler and the catalog loader —
-including a duplicate-ID check, because `GetProduct` breaks on first match, so a
-duplicate would make one product permanently unreachable.
+decorative. Now 12 tests covering every gRPC handler, the catalog loader and the
+failure flag — including a duplicate-ID check, because `GetProduct` breaks on
+first match, so a duplicate would make one product permanently unreachable.
 
 **Shell scripts were checked out with CRLF.** `.gitattributes` pinned `eol=lf`
 for `gradlew` alone, so `docker-gen-proto.sh`, `ide-gen-proto.sh` and `run.bash`
@@ -159,7 +159,7 @@ to succeed.
 
 ```text
 PR to main
-  ├─ build         go build + go test -v ./...
+  ├─ build         go build + go test -v ./... + failure flag check against flagd
   ├─ code-quality  golangci-lint
   └─ docker        (runs only if both pass)
        ├─ buildx -> amd64 + arm64 -> push to Docker Hub, with SBOM + provenance

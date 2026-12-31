@@ -60,6 +60,15 @@ jobs:
             # single "ok" line, which is indistinguishable from a package that
             # contains no tests at all - which is what this stage used to be.
             go test -v ./...
+
+        # Runs the service against the flagd version that Compose and Kubernetes
+        # pin. The flag library and flagd are upgraded separately, and a mismatch
+        # passes every other check while the flag silently does nothing. Needs
+        # Docker for flagd, so it is kept out of `go test ./...`.
+        - name: failure flag against the pinned flagd
+          run: |
+            cd src/product-catalog
+            go test -v -tags integration -run TestFailureFlagFollowsFlagd .
     
     code-quality:
         runs-on: ubuntu-latest
@@ -82,6 +91,8 @@ jobs:
             # `go 1.27.5` module. Raise the two together.
             version: v2.16.0
             working-directory: src/product-catalog
+            # Without the tag the linter skips the flagd check.
+            args: --build-tags=integration
 
     docker:
         runs-on: ubuntu-latest

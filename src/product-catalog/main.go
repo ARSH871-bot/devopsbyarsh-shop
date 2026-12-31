@@ -320,8 +320,13 @@ func (p *productCatalog) checkProductFailure(ctx context.Context, id string) boo
 	}
 
 	client := openfeature.NewClient("productCatalog")
-	failureEnabled, _ := client.BooleanValue(
+	failureEnabled, err := client.BooleanValue(
 		ctx, "productCatalogFailure", false, openfeature.EvaluationContext{},
 	)
+	if err != nil {
+		// The default comes back with the error, so without this line a flag
+		// that cannot be read looks the same as a flag that is off.
+		log.Warnf("Evaluating productCatalogFailure failed, treating it as off: %v", err)
+	}
 	return failureEnabled
 }

@@ -856,7 +856,7 @@ spec:
       serviceAccountName: opentelemetry-demo
       containers:
         - name: flagd
-          image: 'ghcr.io/open-feature/flagd:v0.11.1'
+          image: 'ghcr.io/open-feature/flagd:v0.20.0'
           imagePullPolicy: IfNotPresent
           command:
             - /flagd-build
@@ -877,10 +877,16 @@ spec:
               value: 'opentelemetry-demo-otelcol'
             - name: OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE
               value: cumulative
+            # Go does not see the container limit. Under load flagd reached 74Mi
+            # of its 75Mi without this. Same value as in docker-compose.yml.
+            - name: GOMEMLIMIT
+              value: 60MiB
             - name: FLAGD_METRICS_EXPORTER
               value: otel
+            # flagd 0.13 and later need the scheme. Without it they export
+            # nothing and report that only at debug level.
             - name: FLAGD_OTEL_COLLECTOR_URI
-              value: $(OTEL_COLLECTOR_NAME):4317
+              value: http://$(OTEL_COLLECTOR_NAME):4317
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: service.name=$(OTEL_SERVICE_NAME),service.namespace=opentelemetry-demo,service.version=1.12.0
           resources:
@@ -912,9 +918,14 @@ spec:
               value: http://$(OTEL_COLLECTOR_NAME):4318
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: service.name=$(OTEL_SERVICE_NAME),service.namespace=opentelemetry-demo,service.version=1.12.0
+          # The UI needs about 85Mi. At 75Mi it is killed for memory, and since
+          # it shares this pod, the Service then drops flagd as well and every
+          # service loses its flags until the UI is back.
           resources:
+            requests:
+              memory: 100Mi
             limits:
-              memory: 75Mi
+              memory: 200Mi
           volumeMounts:
             - mountPath: /app/data
               name: config-rw
