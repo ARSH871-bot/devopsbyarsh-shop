@@ -415,6 +415,9 @@ services:
       - FLAGD_PORT
       - PRODUCT_CATALOG_PORT
       - PRODUCT_CATALOG_RELOAD_INTERVAL
+      # If flagd is not up yet when this service starts, the flag library keeps
+      # its cache but stops listening for changes, so the first value sticks.
+      - FLAGD_CACHE=disabled
       - GOMEMLIMIT=16MiB
       - OTEL_EXPORTER_OTLP_ENDPOINT
       - OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE
@@ -536,7 +539,9 @@ services:
         limits:
           memory: 75M
     environment:
-      - FLAGD_OTEL_COLLECTOR_URI=${OTEL_COLLECTOR_HOST}:${OTEL_COLLECTOR_PORT_GRPC}
+      # flagd 0.13 and later need the scheme. Without it they export nothing and
+      # report that only at debug level.
+      - FLAGD_OTEL_COLLECTOR_URI=http://${OTEL_COLLECTOR_HOST}:${OTEL_COLLECTOR_PORT_GRPC}
       - FLAGD_METRICS_EXPORTER=otel
       - GOMEMLIMIT=60MiB
       - OTEL_RESOURCE_ATTRIBUTES
