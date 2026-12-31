@@ -40,7 +40,7 @@ a commit.
 | Vulnerabilities | unscanned | Trivy gate on fixable HIGH/CRITICAL at build time only; published images are not rescanned |
 | Provenance | build action default, no SBOM | SBOM + build provenance attached |
 | Signing | none | cosign keyless, verified in CI |
-| Actions | mutable tags (`@v4`) | all 12 uses pinned to SHAs; no automated updates yet |
+| Actions | mutable tags (`@v4`) | all 14 uses pinned to SHAs; no automated updates yet |
 | Token scope | no `permissions` block | read-only, plus `id-token: write` for the image job |
 | Kubernetes | 19 Deployments | + collector, Jaeger, Prometheus, Grafana |
 | Health | no probes | probes on `product-catalog` and the four monitoring components only |
@@ -162,10 +162,14 @@ PR to main
   ├─ build         go build + go test -v ./... + failure flag check against flagd
   ├─ code-quality  golangci-lint
   └─ docker        (runs only if both pass)
-       ├─ buildx -> amd64 + arm64 -> push to Docker Hub, with SBOM + provenance
-       ├─ Trivy: fail on fixable HIGH/CRITICAL
-       ├─ cosign sign   (keyless, by digest)
-       └─ cosign verify (asserts repo + workflow identity)
+       │
+       ├─ src/product-catalog changed
+       │    ├─ buildx -> amd64 + arm64 -> push to Docker Hub, with SBOM + provenance
+       │    ├─ Trivy: fail on fixable HIGH/CRITICAL
+       │    ├─ cosign sign   (keyless, by digest)
+       │    └─ cosign verify (asserts repo + workflow identity)
+       │
+       └─ anything else: same build and Trivy gate, nothing published
 
 merge to main      no workflow runs
 
@@ -174,9 +178,9 @@ Argo CD            once installed, applies overlays/k3s and the image tag from m
 
 **Automatic deployment of new images is not working yet.** The Image Updater
 annotations in `argocd/application.yaml` use the `digest` strategy, which needs a
-named tag to follow. None is given, and CI publishes a new tag for each pull
-request commit it builds. Until that is fixed, the tag in
-`kubernetes/productcatalog/deploy.yaml` has to be changed by hand.
+named tag to follow. None is given, and CI publishes a new tag for each commit
+it builds in a pull request that changes the service. Until that is fixed, the
+tag in `kubernetes/productcatalog/deploy.yaml` has to be changed by hand.
 
 Images are tagged with the **commit SHA** of the pull request head, never
 `latest`. `run_id` was used first and rejected: every new run gets a new one,
