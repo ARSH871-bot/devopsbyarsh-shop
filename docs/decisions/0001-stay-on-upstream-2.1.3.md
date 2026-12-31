@@ -44,6 +44,7 @@ The source and Kubernetes have not moved yet. They follow in later steps.
 | Docker API version in the collector | not set | `1.44` | Docker Engine 29 refuses the older default |
 | Linux and PostgreSQL dashboards | two hosted data sources filtered out | one | Neither exists here |
 | Quote panel in the demo dashboard | job `quote` | job `opentelemetry-demo/quote` | That is the name the metric arrives with, so the panel would be empty |
+| Service details panel in the collector dashboard | query with a fallback | older query, without it | Prometheus rejects the fallback here, so the panel would be empty |
 | Grafana | 12.1.0 | 12.2.0 | Already in use here before this decision |
 
 ## When to look at this again
