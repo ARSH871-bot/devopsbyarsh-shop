@@ -111,6 +111,30 @@ jobs:
         steps:
         - name: checkout code
           uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+          with:
+            # The pull request's merge commit and its parents, so the next step
+            # can compare the result with main.
+            fetch-depth: 2
+
+        # Only a change to the service needs a new image. Publishing on every
+        # pull request left signed images in the registry that nothing used.
+        #
+        # The decision is made inside the job, not with a path filter on the
+        # workflow: this is a required check, and a workflow that never starts
+        # leaves it pending and blocks the merge.
+        - name: Check whether the service changed
+          id: service
+          run: |
+            # HEAD is the merge commit and HEAD^1 is main. If git cannot compare
+            # them the step fails here, rather than guessing either way.
+            files="$(git diff --name-only HEAD^1 HEAD -- src/product-catalog)"
+            if [ -n "$files" ]; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+              printf 'This run publishes an image. Service files changed:\n%s\n' "$files"
+            else
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+              echo "This run publishes nothing. No service files changed."
+            fi
 
         # Registers binfmt handlers so buildx can emit non-native architectures.
         - name: Set up QEMU
@@ -119,7 +143,34 @@ jobs:
         - name: Install Docker
           uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
+        # Without a service change the image is still built for both architectures
+        # and scanned, because new advisories and base image updates can break
+        # either one. It stays on the runner, and no registry login is needed.
+        - name: Build without publishing
+          if: steps.service.outputs.changed != 'true'
+          uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+          with:
+            context: src/product-catalog
+            file: src/product-catalog/Dockerfile
+            platforms: linux/amd64,linux/arm64
+            # A folder, not a tar file: Trivy reads this format only from a folder.
+            outputs: type=oci,tar=false,dest=${{ runner.temp }}/product-catalog
+            cache-from: type=gha
+            cache-to: type=gha,mode=max
+
+        # Keep the gate the same as the scan of the published image below.
+        - name: Scan the unpublished image
+          if: steps.service.outputs.changed != 'true'
+          uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+          with:
+            input: ${{ runner.temp }}/product-catalog
+            format: table
+            severity: HIGH,CRITICAL
+            ignore-unfixed: true
+            exit-code: '1'
+
         - name: Login to Docker
+          if: steps.service.outputs.changed == 'true'
           uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
           with:
             username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -127,6 +178,7 @@ jobs:
 
         - name: Docker Push
           id: build
+          if: steps.service.outputs.changed == 'true'
           uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
           with:
             context: src/product-catalog
@@ -150,6 +202,7 @@ jobs:
         # base-image CVEs are covered too - alpine ships a libc and busybox
         # that no Go dependency scanner would ever look at.
         - name: Scan image for vulnerabilities
+          if: steps.service.outputs.changed == 'true'
           uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
           with:
             image-ref: ${{ secrets.DOCKERHUB_USERNAME }}/product-catalog:${{ env.IMAGE_TAG }}
@@ -162,6 +215,7 @@ jobs:
             exit-code: '1'
 
         - name: Install cosign
+          if: steps.service.outputs.changed == 'true'
           uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
           with:
             # Pinned to v2.x deliberately. cosign v3 defaults
@@ -179,6 +233,7 @@ jobs:
         # at a different image; the digest is the content address of the exact
         # bytes that were scanned above.
         - name: Sign image
+          if: steps.service.outputs.changed == 'true'
           env:
             IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/product-catalog
             DIGEST: ${{ steps.build.outputs.digest }}
@@ -189,6 +244,7 @@ jobs:
         # repository, issued by GitHub's OIDC provider - the properties a
         # consumer would actually check.
         - name: Verify signature
+          if: steps.service.outputs.changed == 'true'
           env:
             IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/product-catalog
             DIGEST: ${{ steps.build.outputs.digest }}
