@@ -10,8 +10,9 @@ metadata:
     app.kubernetes.io/name: opentelemetry-demo-jaeger
     app.kubernetes.io/part-of: opentelemetry-demo
 data:
-  # Mirrors src/jaeger/config.yml, which is already proven under Compose. The
-  # env placeholders are supplied by deploy.yaml.
+  # Adapted from src/jaeger/config.yml. The health check listens on all addresses
+  # here because the probes need it. The env placeholders are supplied by
+  # deploy.yaml.
   config.yml: |
     service:
       extensions: [jaeger_storage, jaeger_query, healthcheckv2]

@@ -215,6 +215,7 @@ are built and signed during pull requests.
 
 ```bash
 docker compose up --force-recreate --remove-orphans --detach   # full stack
+make start-minimal                 # or fewer services, without Kafka
 python3 test/place_order.py        # place a test order, once the stack is ready
 
 kubectl kustomize overlays/k3s     # render the k3s deployment
@@ -222,9 +223,8 @@ kubectl kustomize overlays/eks     # render the AWS path
 ```
 
 Compose runs the upstream `2.1.3` service images, not the code in `src/`; only
-OpenSearch is built locally. The minimal stack (`make start-minimal`) does not
-work at present: `docker-compose.minimal.yml` uses a `JAEGER_PORT` variable that
-`.env` no longer defines.
+OpenSearch is built locally. [This decision record](docs/decisions/0001-stay-on-upstream-2.1.3.md)
+explains why the repository stays on that release.
 
 ---
 
