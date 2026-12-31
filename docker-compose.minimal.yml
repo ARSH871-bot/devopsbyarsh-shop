@@ -399,6 +399,9 @@ services:
     environment:
       - FLAGD_HOST
       - PRODUCT_CATALOG_PORT
+      # If flagd is not up yet when this service starts, the flag library keeps
+      # its cache but stops listening for changes, so the first value sticks.
+      - FLAGD_CACHE=disabled
       - OTEL_EXPORTER_OTLP_ENDPOINT
       - OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE
       - OTEL_RESOURCE_ATTRIBUTES

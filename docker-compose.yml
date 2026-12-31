@@ -497,6 +497,9 @@ services:
       - PRODUCT_CATALOG_RELOAD_INTERVAL
       - FLAGD_HOST
       - FLAGD_PORT
+      # If flagd is not up yet when this service starts, the flag library keeps
+      # its cache but stops listening for changes, so the first value sticks.
+      - FLAGD_CACHE=disabled
       - GOMEMLIMIT=16MiB
       - OTEL_EXPORTER_OTLP_ENDPOINT
       - OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE
