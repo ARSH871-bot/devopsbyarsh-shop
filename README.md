@@ -36,8 +36,8 @@ a commit.
 | CI | one service, lint non-blocking, no tests | same service: lint-gated, 10 unit tests, multi-arch |
 | Images | `linux/amd64` | `linux/amd64` + `linux/arm64`, cross-compiled |
 | Image tags | `github.run_id` | head commit SHA of the pull request |
-| Toolchain | Go 1.22 (EOL), golangci-lint v1.55 | Go 1.25 (now also EOL), golangci-lint v2.12 |
-| Vulnerabilities | unscanned | Trivy gate on fixable HIGH/CRITICAL at build time only; the image in the manifests has newer findings |
+| Toolchain | Go 1.22 (EOL), golangci-lint v1.55 | Go 1.27, golangci-lint v2.16 |
+| Vulnerabilities | unscanned | Trivy gate on fixable HIGH/CRITICAL at build time only; published images are not rescanned |
 | Provenance | build action default, no SBOM | SBOM + build provenance attached |
 | Signing | none | cosign keyless, verified in CI |
 | Actions | mutable tags (`@v4`) | all 12 uses pinned to SHAs; no automated updates yet |
@@ -97,12 +97,17 @@ all — it exited 3 before inspecting anything, so the lint job failed without
 checking a line. And gRPC 1.83 added `List` to the `HealthServer` interface, so
 the CVE fix did not compile until it was implemented.
 
+By December 2026 the same thing had happened again: Go 1.25 had itself gone out
+of support and was blocking fixes, both in its standard library and in a module
+that needed a newer Go. Moving to Go 1.27, with module and Alpine package
+updates, cleared the scan.
+
 **cosign signed successfully and produced nothing retrievable.** cosign v3
-defaults to publishing signatures through the OCI 1.1 referrers API. Docker Hub
-accepts that write and returns success, then does not serve the referrer back,
-so verification failed with `no signatures found` against an image that had
-just signed cleanly. Without a verify step in CI this would have shipped
-green — a pipeline advertising signatures no consumer could check.
+defaults to publishing signatures through the OCI 1.1 referrers API. In August
+2026 Docker Hub accepted that write and returned success, then did not serve the
+referrer back, so verification failed with `no signatures found` against an
+image that had just signed cleanly. Without a verify step in CI this would have
+shipped green — a pipeline advertising signatures no consumer could check.
 
 **A missing GitHub secret resolves to an empty string, not an error.** The
 workflow referenced `DOCKER_USERNAME`; the configured secret was
@@ -123,9 +128,9 @@ Also: Docker build cache mounts attached to a bare `mkdir` instead of to
 `go mod download` and `go build`, so every build recompiled the full dependency
 tree; a `20Mi` memory limit on `product-catalog` with no `GOMEMLIMIT`, which
 risks OOMKills for a Go binary carrying the OTel SDK; and
-`complete-deploy.yaml`, a second copy of the per-service manifests that makes
-Argo CD refuse to sync if both are applied. The file is still in the repository,
-outside the kustomize base, and has since drifted.
+`complete-deploy.yaml`, a second copy of the per-service manifests, so a tool
+that reads the whole directory sees those resources twice. The file is still in
+the repository, outside the kustomize base, and has since drifted.
 
 ## Why k3s and not EKS
 
@@ -169,15 +174,16 @@ Argo CD            once installed, applies overlays/k3s and the image tag from m
 
 **Automatic deployment of new images is not working yet.** The Image Updater
 annotations in `argocd/application.yaml` use the `digest` strategy, which needs a
-named tag to follow. None is given, and CI publishes a new tag for every commit.
-Until that is fixed, the tag in `kubernetes/productcatalog/deploy.yaml` has to be
-changed by hand.
+named tag to follow. None is given, and CI publishes a new tag for each pull
+request commit it builds. Until that is fixed, the tag in
+`kubernetes/productcatalog/deploy.yaml` has to be changed by hand.
 
 Images are tagged with the **commit SHA** of the pull request head, never
-`latest`. `run_id` was used first and rejected: it changes on every run,
-including a re-run of unchanged code. Pull requests are squashed or rebased on
-merge, so the tagged commit is not on `main`. GitHub still holds it:
-`git fetch origin <tag>` makes `git show <tag>` work.
+`latest`. `run_id` was used first and rejected: every new run gets a new one,
+even for the same commit, and it does not say which source built the image. Pull
+requests are squashed or rebased on merge, so the tagged commit is not on
+`main`. GitHub still holds it: `git fetch origin <tag>` makes `git show <tag>`
+work.
 
 Signing runs after scanning and signs the **digest**, not the tag — a tag can
 be repointed at different content, a digest cannot. The image is pushed before
