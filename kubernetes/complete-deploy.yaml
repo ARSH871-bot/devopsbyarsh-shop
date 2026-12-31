@@ -877,6 +877,10 @@ spec:
               value: 'opentelemetry-demo-otelcol'
             - name: OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE
               value: cumulative
+            # Go does not see the container limit. Under load flagd reached 74Mi
+            # of its 75Mi without this. Same value as in docker-compose.yml.
+            - name: GOMEMLIMIT
+              value: 60MiB
             - name: FLAGD_METRICS_EXPORTER
               value: otel
             # flagd 0.13 and later need the scheme. Without it they export
