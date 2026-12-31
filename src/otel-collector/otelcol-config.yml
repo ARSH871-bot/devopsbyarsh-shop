@@ -20,6 +20,9 @@ receivers:
     collection_interval: 10s
   docker_stats:
     endpoint: unix:///var/run/docker.sock
+    # The receiver asks for version 1.25 by default. Docker Engine 29 refuses
+    # versions that old, and the container metrics are then missing.
+    api_version: "1.44"
   postgresql:
     endpoint: ${POSTGRES_HOST}:${POSTGRES_PORT}
     username: root
